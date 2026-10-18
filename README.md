@@ -35,6 +35,7 @@ XF обычно вливает новый Telegram за 2–7 дней. Если
 - `personal.sh [--no-release]`: полный цикл. С `--no-release` только собирает и печатает путь к APK.
 - `build.sh <пакет> [gradle-задача]`: сборка текущего worktree своей подписью под другой applicationId. Годится и для тестовых сборок PR (пакет `fork.risin42.nagramx.test`).
 - `branches`: наши ветки, которые XF ещё не влила.
+- `com.oviron.nagramxf-personal.plist`: запуск `personal.sh` каждый день в 06:00, лог последнего запуска в `~/Library/Logs/nagramxf-personal.log`. Ставится копией в `~/Library/LaunchAgents` и `launchctl bootstrap gui/$(id -u) <plist>`.
 
 ## Obtainium
 
