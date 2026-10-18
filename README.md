@@ -39,4 +39,4 @@ XF обычно вливает новый Telegram за 2–7 дней. Если
 
 ## Obtainium
 
-Репозиторий приватный, поэтому Obtainium нужен GitHub-токен: fine-grained, только этот репозиторий, права Contents: read. Источник GitHub, адрес `https://github.com/oviron/NagramXF-personal`.
+Запись создаёт `mods.py obtainium nagramxf` из `~/cl/projects/android-mods` (фильтр `^NagramXF-.*\.apk$`, тег сравнивается с versionName как есть). Репозиторий приватный, а GitHub-токен в Obtainium один на все записи: этот репозиторий должен входить в его fine-grained доступ (Contents: read). Без доступа запись показывает «Не удалось найти подходящий выпуск».
