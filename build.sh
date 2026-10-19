@@ -1,8 +1,11 @@
 #!/bin/sh
 # Сборка NagramXF своей подписью из текущего worktree: build.sh <пакет> [gradle-задача].
 # Ключ и пароль лежат только локально (SIGN), наружу не уходят.
+# api_id и hash берутся из сборки XF (API): Telegram шлёт FCM через проект Firebase,
+# привязанный к api_id, и только с api_id XF он совпадает с google-services.json XF.
 set -eu
 SIGN=/Users/oviron/Developer/fork/NagramXF/.meta/dev-signing/signing.properties
+API=/Users/oviron/Developer/fork/NagramXF/.meta/xf-api.properties
 PKG=$1
 TASK=${2:-assembleNormalDebug}
 REPO=$(git rev-parse --show-toplevel)
@@ -24,6 +27,8 @@ if all(c['client_info']['android_client_info']['package_name'] != pkg for c in d
 PY
 
 prop() { sed -n "s/^$1=//p" "$SIGN"; }
+LOCAL_PROPERTIES=$(base64 < "$API" | tr -d '\n')
+export LOCAL_PROPERTIES
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21
 export ANDROID_HOME="$HOME/Library/Android/sdk"
 export NATIVE_TARGET=arm64-v8a

@@ -43,15 +43,19 @@ TG=$(gh api 'repos/DrKLO/Telegram/commits?per_page=30' \
 TG_CODE=$(echo "$TG" | sed -n 's/.*(\([0-9]*\)).*/\1/p')
 [ -n "$TG_CODE" ] && [ "$TG_CODE" -gt "$CODE" ] && say "в DrKLO/Telegram $TG, а XF на $CODE: нужна ветка update/$TG_CODE"
 
+# Хеш состава сборки: дерево кода плюс api_id, с которым build.sh собирает APK.
 TREE=$(git rev-parse 'HEAD^{tree}')
-VER=$(sed -n 's/^APP_VERSION_NAME=//p' gradle.properties)-$(echo "$TREE" | cut -c1-7)
+API_ID=$(sed -n 's/^TELEGRAM_APP_ID=//p' "$MAIN/.meta/xf-api.properties")
+[ -n "$API_ID" ] || { say "нет TELEGRAM_APP_ID в $MAIN/.meta/xf-api.properties"; exit 1; }
+ID=$(printf '%s api_id=%s\n' "$TREE" "$API_ID" | git hash-object --stdin)
+VER=$(sed -n 's/^APP_VERSION_NAME=//p' gradle.properties)-$(echo "$ID" | cut -c1-7)
 if [ $RELEASE = 1 ] && gh release view "$VER" -R "$GH" >/dev/null 2>&1; then
   echo "personal: $VER уже выпущена"; exit 0
 fi
 
 git submodule update -q --init --recursive --depth 1 --jobs 8
 rm -rf /Users/oviron/Developer/fork/NagramXF-build/TMessagesProj/build/outputs/apk/normal/release
-COMMIT_ID=$TREE "$HERE/build.sh" "$PKG" assembleNormalRelease
+COMMIT_ID=$ID "$HERE/build.sh" "$PKG" assembleNormalRelease
 ./gradlew -q --stop
 set -- TMessagesProj/build/outputs/apk/normal/release/*.apk
 [ $# = 1 ] && [ -f "$1" ] || { say "ожидался один APK, найдено: $*"; exit 1; }
