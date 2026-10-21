@@ -2,3 +2,5 @@
 # fix/<тема> — PR в Keeperorowner/NagramXF; update/<код Telegram> — наше слияние нового Telegram.
 fix/deleted-media-page-range
 fix/unifiedpush-webpush
+fix/deleted-history-pending-order
+fix/reaction-badge-after-remote-read
