@@ -41,7 +41,9 @@ done < "$HERE/branches"
 TG=$(gh api 'repos/DrKLO/Telegram/commits?per_page=30' \
   --jq '[.[] | select(.commit.message | startswith("update to")) | .commit.message | split("\n")[0]][0]')
 TG_CODE=$(echo "$TG" | sed -n 's/.*(\([0-9]*\)).*/\1/p')
-[ -n "$TG_CODE" ] && [ "$TG_CODE" -gt "$CODE" ] && say "в DrKLO/Telegram $TG, а XF на $CODE: нужна ветка update/$TG_CODE"
+# Код после слияния веток: наша update/<код> уже несёт новый Telegram.
+BUILD_CODE=$(sed -n 's/^APP_VERSION_CODE=//p' gradle.properties)
+[ -n "$TG_CODE" ] && [ "$TG_CODE" -gt "$BUILD_CODE" ] && say "в DrKLO/Telegram $TG, а сборка на $BUILD_CODE: нужна ветка update/$TG_CODE"
 
 # Хеш состава сборки: дерево кода плюс api_id, с которым build.sh собирает APK.
 TREE=$(git rev-parse 'HEAD^{tree}')
