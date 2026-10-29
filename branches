@@ -4,3 +4,4 @@ fix/unifiedpush-webpush
 fix/deleted-history-pending-order
 fix/reaction-badge-after-remote-read
 fix/save-exclusions-legacy-ids
+fix/text-selection-copy
