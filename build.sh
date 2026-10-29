@@ -8,6 +8,10 @@ SIGN=/Users/oviron/Developer/fork/NagramXF/.meta/dev-signing/signing.properties
 API=/Users/oviron/Developer/fork/NagramXF/.meta/xf-api.properties
 PKG=$1
 TASK=${2:-assembleNormalDebug}
+HERE=$(cd "$(dirname "$0")" && pwd)
+# .test — отдельная тихая сборка: своё имя и иконка, без уведомлений, пушей и автозапуска.
+INIT=
+case $PKG in *.test) INIT=$HERE/test/init.gradle ;; esac
 REPO=$(git rev-parse --show-toplevel)
 GS=$REPO/TMessagesProj/google-services.json
 cd "$REPO"
@@ -32,7 +36,7 @@ export LOCAL_PROPERTIES
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21
 export ANDROID_HOME="$HOME/Library/Android/sdk"
 export NATIVE_TARGET=arm64-v8a
-./gradlew "TMessagesProj:$TASK" \
+./gradlew ${INIT:+-I "$INIT"} "TMessagesProj:$TASK" \
   -PAPP_PACKAGE="$PKG" \
   -Pandroid.injected.signing.store.file="$(prop storeFile)" \
   -Pandroid.injected.signing.store.password="$(prop password)" \

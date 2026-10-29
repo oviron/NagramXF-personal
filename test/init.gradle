@@ -1,0 +1,11 @@
+// build.sh подключает этот init-скрипт для пакета .test: ресурсы и манифест из этой папки
+// ложатся поверх кода XF на уровне типа сборки, сам код не меняется.
+def dir = buildscript.sourceFile.parentFile
+allprojects {
+    pluginManager.withPlugin('com.android.application') {
+        android.sourceSets.matching { it.name in ['debug', 'staging', 'release'] }.configureEach {
+            res.srcDir(new File(dir, 'res'))
+            manifest.srcFile(new File(dir, 'AndroidManifest.xml'))
+        }
+    }
+}

@@ -38,6 +38,8 @@ Telegram шлёт FCM через проект Firebase, привязанный �
 
 - `personal.sh [--no-release]`: полный цикл. С `--no-release` только собирает и печатает путь к APK.
 - `build.sh <пакет> [gradle-задача]`: сборка текущего worktree своей подписью под другой applicationId. Годится и для тестовых сборок PR (пакет `fork.risin42.nagramx.test`).
+- `test/`: оверлей для пакета `.test`, его подключает `build.sh`. Имя «XF Test», оранжевая иконка, без уведомлений, пушей и автозапуска.
+- `test-quiet.sh`: усыпить `.test` на телефоне (force-stop и bucket restricted) после установки и каждой проверки.
 - `branches`: наши ветки, которые XF ещё не влила.
 - `com.oviron.nagramxf-personal.plist`: запуск `personal.sh` каждый день в 06:00, лог последнего запуска в `~/Library/Logs/nagramxf-personal.log`. Ставится копией в `~/Library/LaunchAgents` и `launchctl bootstrap gui/$(id -u) <plist>`.
 

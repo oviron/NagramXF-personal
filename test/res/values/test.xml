@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="AppName">XF Test</string>
+    <!-- Фон иконки по умолчанию (DarkBlueIcon): оранжевый вместо синего. -->
+    <color name="nagram_dark_blue_background">#FF6D00</color>
+</resources>
