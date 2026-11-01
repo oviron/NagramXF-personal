@@ -1,7 +1,5 @@
 # Наши ветки в oviron/NagramXF, которые XF ещё не влила. По одной на строку, сливаются по порядку.
 # fix/<тема> — PR в Keeperorowner/NagramXF; update/<код Telegram> — наше слияние нового Telegram.
 fix/unifiedpush-webpush
-fix/deleted-history-pending-order
 fix/reaction-badge-after-remote-read
-fix/save-exclusions-legacy-ids
 fix/text-selection-copy
