@@ -1,0 +1,176 @@
+# Личная сборка: upstream/canary XF + ветки из branches, release-APK arm64 своей подписью,
+# релиз в этом репозитории для Obtainium. Если состав сборки не изменился, релиз уже есть
+# и сборка не запускается.
+name: Personal build
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  push:
+    branches: [main]
+    paths: [branches, .github/workflows/build.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: personal
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: https://github.com/Keeperorowner/NagramXF.git
+  FORK: https://github.com/oviron/NagramXF.git
+  PKG: fork.risin42.nagramx.dev
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
+      CCACHE_HARDLINK: "true"
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_MAXSIZE: "5G"
+    steps:
+      - name: Checkout personal
+        uses: actions/checkout@v4
+        with:
+          path: personal
+
+      - name: Compose canary + branches
+        id: compose
+        env:
+          LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
+        run: |
+          set -eu
+          git config --global user.name personal-build
+          git config --global user.email personal-build@users.noreply.github.com
+          git clone -q --filter=blob:none --no-checkout --branch canary "$UPSTREAM" src
+          cd src
+          git remote add fork "$FORK"
+          git fetch -q --filter=blob:none fork
+          HEAD_SHA=$(git rev-parse HEAD)
+          CODE=$(git show HEAD:gradle.properties | sed -n 's/^APP_VERSION_CODE=//p')
+          VERNAME=$(git show HEAD:gradle.properties | sed -n 's/^APP_VERSION_NAME=//p')
+          NOTES="upstream/canary $(git rev-parse --short=9 HEAD), Telegram $VERNAME ($CODE)"
+          CUR=$HEAD_SHA
+          while read -r b; do
+            case $b in '' | '#'*) continue ;; esac
+            case $b in update/*) if [ "${b#update/}" -le "$CODE" ]; then
+              echo "::warning::XF уже на Telegram $CODE, $b не нужна, убрать из branches"; continue
+            fi ;; esac
+            if git merge-base --is-ancestor "fork/$b" "$CUR"; then
+              echo "::warning::$b уже в canary, убрать из branches"; continue
+            fi
+            TREE=$(git merge-tree --write-tree "$CUR" "fork/$b") || { echo "::error::конфликт при слиянии $b"; echo "$TREE"; exit 1; }
+            CUR=$(git commit-tree "$TREE" -p "$CUR" -p "fork/$b" -m "Merge $b")
+            NOTES="$NOTES
+          $b $(git rev-parse --short=9 "fork/$b")"
+          done < ../personal/branches
+          # Хеш состава: дерево кода плюс api_id, с которым собирается APK.
+          API_ID=$(printf '%s' "$LOCAL_PROPERTIES" | base64 -d | sed -n 's/^TELEGRAM_APP_ID=//p')
+          [ -n "$API_ID" ] || { echo "::error::нет TELEGRAM_APP_ID в секрете LOCAL_PROPERTIES"; exit 1; }
+          ID=$(printf '%s api_id=%s\n' "$(git rev-parse "$CUR^{tree}")" "$API_ID" | git hash-object --stdin)
+          BUILD_NAME=$(git show "$CUR":gradle.properties | sed -n 's/^APP_VERSION_NAME=//p')
+          VER=$BUILD_NAME-$(echo "$ID" | cut -c1-7)
+          echo "Состав: $VER"; echo "$NOTES"
+          echo "commit=$CUR" >> "$GITHUB_OUTPUT"
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          { echo 'notes<<EOF'; echo "$NOTES"; echo EOF; } >> "$GITHUB_OUTPUT"
+          if gh release view "$VER" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$VER уже выпущена"; echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout composed tree
+        if: steps.compose.outputs.skip == 'false'
+        working-directory: src
+        run: |
+          git checkout -q "${{ steps.compose.outputs.commit }}"
+          git submodule update -q --init --recursive --depth 1 --jobs 8
+
+      - name: Set up JDK
+        if: steps.compose.outputs.skip == 'false'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Ccache
+        if: steps.compose.outputs.skip == 'false'
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: personal-arm64
+          append-timestamp: false
+
+      - name: Set up Gradle
+        if: steps.compose.outputs.skip == 'false'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        if: steps.compose.outputs.skip == 'false'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "build-tools;36.0.0 ndk;27.2.12479018 platforms;android-36"
+
+      - name: Set up Python (Chaquopy bridge source build)
+        if: steps.compose.outputs.skip == 'false'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11.9'
+
+      - name: Install Cython
+        if: steps.compose.outputs.skip == 'false'
+        run: pip install Cython==3.0.11
+
+      - name: Build release APK
+        if: steps.compose.outputs.skip == 'false'
+        working-directory: src
+        env:
+          LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          COMMIT_ID: ${{ steps.compose.outputs.id }}
+          NATIVE_TARGET: arm64-v8a
+        run: |
+          set -eu
+          echo "sdk.dir=${ANDROID_HOME}" >> local.properties
+          sed -i '/^org\.gradle\.jvmargs=/d' gradle.properties
+          echo "org.gradle.jvmargs=-Xmx8G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -Dfile.encoding=UTF-8" >> gradle.properties
+          # Плагину google-services нужен клиент под наш пакет.
+          python3 - TMessagesProj/google-services.json "$PKG" <<'PY'
+          import copy, json, sys
+          path, pkg = sys.argv[1:]
+          d = json.load(open(path))
+          if all(c['client_info']['android_client_info']['package_name'] != pkg for c in d['client']):
+              c = copy.deepcopy(d['client'][0])
+              c['client_info']['android_client_info']['package_name'] = pkg
+              d['client'].append(c)
+              json.dump(d, open(path, 'w'), indent=2)
+          PY
+          KS=$RUNNER_TEMP/personal.keystore
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
+          ./gradlew TMessagesProj:assembleNormalRelease \
+            -PAPP_PACKAGE="$PKG" \
+            -Pandroid.injected.signing.store.file="$KS" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEYSTORE_PASS"
+          rm -f "$KS"
+
+      - name: Release
+        if: steps.compose.outputs.skip == 'false'
+        working-directory: src
+        env:
+          VER: ${{ steps.compose.outputs.ver }}
+          NOTES: ${{ steps.compose.outputs.notes }}
+        run: |
+          set -eu
+          set -- TMessagesProj/build/outputs/apk/normal/release/*.apk
+          [ $# = 1 ] && [ -f "$1" ] || { echo "::error::ожидался один APK, найдено: $*"; exit 1; }
+          gh release create "$VER" "$1" -R "$GITHUB_REPOSITORY" --target main --title "$VER" --notes "$NOTES"
