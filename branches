@@ -18,3 +18,4 @@ fix/repeat-protected-messages
 fix/ru-upload-boost-label
 fix/sticker-backup-import
 fix/upload-fail-once
+fix/dialogs-reset-error
