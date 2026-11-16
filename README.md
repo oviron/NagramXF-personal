@@ -16,6 +16,17 @@
 
 Версия и тег релиза: `<версия Telegram>-<7 символов хеша>`, например `13.0.2-1a2b3c4`; хеш считается от дерева кода и api_id. Одинаковый код с тем же api_id даёт одинаковый тег, поэтому повторный запуск без изменений ничего не выпускает. versionCode у XF постоянный (1252), Android ставит такую сборку поверх как обновление.
 
+## Тестовая сборка
+
+Ручной запуск с полем `test` (ветки `oviron/NagramXF` через пробел) собирает canary с этими ветками в debug-APK пакета `fork.risin42.nagramx.test` с оверлеем `test/` и кладёт его артефактом `test-apk` на 7 дней, без релиза:
+
+```bash
+gh workflow run build.yml -R oviron/NagramXF-personal -f test="fix/a fix/b"
+gh run download <id запуска> -R oviron/NagramXF-personal -n test-apk -D <папка>
+```
+
+После установки через adb — `test-quiet.sh`.
+
 ## Новый Telegram раньше XF
 
 XF обычно вливает новый Telegram за 2–7 дней. Если ждать не хочется:

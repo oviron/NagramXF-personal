@@ -1,6 +1,8 @@
 # Личная сборка: upstream/canary XF + ветки из branches, release-APK arm64 своей подписью,
 # релиз в этом репозитории для Obtainium. Если состав сборки не изменился, релиз уже есть
 # и сборка не запускается.
+# Ручной запуск с test: canary + перечисленные ветки, debug-APK пакета .test с оверлеем
+# test/, артефакт test-apk вместо релиза.
 name: Personal build
 
 on:
@@ -10,6 +12,11 @@ on:
     branches: [main]
     paths: [branches, .github/workflows/build.yml]
   workflow_dispatch:
+    inputs:
+      test:
+        description: 'Ветки oviron/NagramXF через пробел: собрать .test вместо релиза'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -21,7 +28,7 @@ concurrency:
 env:
   UPSTREAM: https://github.com/Keeperorowner/NagramXF.git
   FORK: https://github.com/oviron/NagramXF.git
-  PKG: fork.risin42.nagramx.dev
+  PKG: ${{ inputs.test != '' && 'fork.risin42.nagramx.test' || 'fork.risin42.nagramx.dev' }}
 
 jobs:
   build:
@@ -29,6 +36,7 @@ jobs:
     timeout-minutes: 150
     env:
       GH_TOKEN: ${{ github.token }}
+      TEST: ${{ inputs.test }}
       CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
       CCACHE_HARDLINK: "true"
       CCACHE_NOHASHDIR: "true"
@@ -56,6 +64,11 @@ jobs:
           VERNAME=$(git show HEAD:gradle.properties | sed -n 's/^APP_VERSION_NAME=//p')
           NOTES="upstream/canary $(git rev-parse --short=9 HEAD), Telegram $VERNAME ($CODE)"
           CUR=$HEAD_SHA
+          LIST=../personal/branches
+          if [ -n "$TEST" ]; then
+            LIST=$RUNNER_TEMP/test-branches
+            printf '%s\n' $TEST > "$LIST"
+          fi
           while read -r b; do
             case $b in '' | '#'*) continue ;; esac
             case $b in update/*) if [ "${b#update/}" -le "$CODE" ]; then
@@ -68,7 +81,7 @@ jobs:
             CUR=$(git commit-tree "$TREE" -p "$CUR" -p "fork/$b" -m "Merge $b")
             NOTES="$NOTES
           $b $(git rev-parse --short=9 "fork/$b")"
-          done < ../personal/branches
+          done < "$LIST"
           # Хеш состава: дерево кода плюс api_id, с которым собирается APK.
           API_ID=$(printf '%s' "$LOCAL_PROPERTIES" | base64 -d | sed -n 's/^TELEGRAM_APP_ID=//p')
           [ -n "$API_ID" ] || { echo "::error::нет TELEGRAM_APP_ID в секрете LOCAL_PROPERTIES"; exit 1; }
@@ -80,7 +93,7 @@ jobs:
           echo "id=$ID" >> "$GITHUB_OUTPUT"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           { echo 'notes<<EOF'; echo "$NOTES"; echo EOF; } >> "$GITHUB_OUTPUT"
-          if gh release view "$VER" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if [ -z "$TEST" ] && gh release view "$VER" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "$VER уже выпущена"; echo "skip=true" >> "$GITHUB_OUTPUT"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
@@ -127,7 +140,7 @@ jobs:
         if: steps.compose.outputs.skip == 'false'
         run: pip install Cython==3.0.11
 
-      - name: Build release APK
+      - name: Build APK
         if: steps.compose.outputs.skip == 'false'
         working-directory: src
         env:
@@ -155,7 +168,13 @@ jobs:
           PY
           KS=$RUNNER_TEMP/personal.keystore
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
-          ./gradlew TMessagesProj:assembleNormalRelease \
+          TASK=assembleNormalRelease
+          set --
+          if [ -n "$TEST" ]; then
+            TASK=assembleNormalDebug
+            set -- -I ../personal/test/init.gradle
+          fi
+          ./gradlew "$@" "TMessagesProj:$TASK" \
             -PAPP_PACKAGE="$PKG" \
             -Pandroid.injected.signing.store.file="$KS" \
             -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
@@ -163,8 +182,17 @@ jobs:
             -Pandroid.injected.signing.key.password="$KEYSTORE_PASS"
           rm -f "$KS"
 
+      - name: Upload test APK
+        if: steps.compose.outputs.skip == 'false' && inputs.test != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-apk
+          path: src/TMessagesProj/build/outputs/apk/normal/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Release
-        if: steps.compose.outputs.skip == 'false'
+        if: steps.compose.outputs.skip == 'false' && inputs.test == ''
         working-directory: src
         env:
           VER: ${{ steps.compose.outputs.ver }}
