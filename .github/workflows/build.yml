@@ -93,7 +93,9 @@ jobs:
           # Хеш состава: дерево кода плюс api_id, с которым собирается APK.
           API_ID=$(printf '%s' "$LOCAL_PROPERTIES" | base64 -d | sed -n 's/^TELEGRAM_APP_ID=//p')
           [ -n "$API_ID" ] || { echo "::error::нет TELEGRAM_APP_ID в секрете LOCAL_PROPERTIES"; exit 1; }
-          ID=$(printf '%s api_id=%s\n' "$(git rev-parse "$CUR^{tree}")" "$API_ID" | git hash-object --stdin)
+          # Буква g перед хешем: Obtainium со «Скрывать откаты» сравнивает цифры после версии
+          # Telegram как число, и случайный хеш с цифрами в начале выглядел бы откатом.
+          ID=g$(printf '%s api_id=%s\n' "$(git rev-parse "$CUR^{tree}")" "$API_ID" | git hash-object --stdin)
           BUILD_NAME=$(git show "$CUR":gradle.properties | sed -n 's/^APP_VERSION_NAME=//p')
           VER=$BUILD_NAME-$(echo "$ID" | cut -c1-7)
           echo "Состав: $VER"; echo "$NOTES"
