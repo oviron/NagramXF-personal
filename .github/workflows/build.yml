@@ -42,6 +42,14 @@ jobs:
       CCACHE_NOHASHDIR: "true"
       CCACHE_MAXSIZE: "5G"
     steps:
+      # Debug-сборка .test не помещается на диск раннера (No space left on device):
+      # убрать предустановленное, что сборке не нужно. Android SDK не трогать.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/.ghcup /opt/ghc /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost /usr/share/swift /usr/local/share/powershell /usr/local/julia*
+          df -h /
+
       - name: Checkout personal
         uses: actions/checkout@v4
         with:
