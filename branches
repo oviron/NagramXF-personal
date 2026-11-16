@@ -19,3 +19,7 @@ fix/ru-upload-boost-label
 fix/sticker-backup-import
 fix/upload-fail-once
 fix/dialogs-reset-error
+fix/call-bt-headset
+fix/coloros-group-heads-up
+fix/connect-temp-addresses
+fix/autoplay-restart-on-edit
