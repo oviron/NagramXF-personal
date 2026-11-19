@@ -2,11 +2,8 @@
 # fix/<тема> — PR в Keeperorowner/NagramXF; update/<код Telegram> — наше слияние нового Telegram.
 fix/unifiedpush-webpush
 fix/reaction-badge-after-remote-read
-fix/text-selection-copy
-fix/delete-report-spam-twice
 fix/admin-check-npe
 fix/config-type-mismatch
-fix/delete-restrict-duration-id
 fix/deleted-save-to-gallery
 fix/dialogs-load-error
 fix/download-boost
