@@ -163,6 +163,10 @@ jobs:
         run: |
           set -eu
           echo "sdk.dir=${ANDROID_HOME}" >> local.properties
+          # versionCode свой и только растёт: XF при перезаписи canary его понижала (1254 -> 1253),
+          # и Android отказывался ставить сборку поверх.
+          sed -i "s/^def verCode = .*/def verCode = $((100000 + GITHUB_RUN_NUMBER))/" TMessagesProj/build.gradle
+          grep -qx "def verCode = $((100000 + GITHUB_RUN_NUMBER))" TMessagesProj/build.gradle || { echo "::error::не найден verCode в TMessagesProj/build.gradle"; exit 1; }
           sed -i '/^org\.gradle\.jvmargs=/d' gradle.properties
           echo "org.gradle.jvmargs=-Xmx8G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -Dfile.encoding=UTF-8" >> gradle.properties
           # Плагину google-services нужен клиент под наш пакет.
