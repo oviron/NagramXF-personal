@@ -31,11 +31,11 @@ gh run download <id запуска> -R oviron/NagramXF-personal -n test-apk -D <
 
 XF обычно вливает новый Telegram за 2–7 дней. Если ждать не хочется:
 
-1. Ветка `update/<код Telegram>` от `upstream/canary` в `oviron/NagramXF`, в неё merge тега DrKLO, конфликты руками.
+1. Ветка `update/<код Telegram>` от `upstream/canary` в `oviron/NagramXF`, в неё cherry-pick коммитов DrKLO после предыдущей версии + адаптация NagramXF.
 2. PR в Keeperorowner/NagramXF.
-3. Строка `update/<код>` в `branches`.
+3. Строка `update/<код>` в начале `branches`. Если какой-то из открытых `fix/*` конфликтует с новым Telegram, его адаптированная копия кладётся в `personal/<тема>-<код>` (чтобы не ломать открытый PR против старой `canary`) и подставляется в `branches` до тех пор, пока XF не вольёт новый Telegram.
 
-Когда XF выпустит своё слияние, сборка увидит, что её код Telegram не меньше кода ветки, пропустит её и предупредит в логе.
+Когда XF выпустит своё слияние, сборка увидит, что её код Telegram не меньше кода `update/<код>`, пропустит её и предупредит в логе; после этого нужно убрать `update/<код>`, перебазировать конфликтные `fix/*` PR и вернуть их в `branches` вместо `personal/*`.
 
 ## Подпись
 
