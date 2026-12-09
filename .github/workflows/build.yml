@@ -111,11 +111,30 @@ jobs:
           echo "id=$ID" >> "$GITHUB_OUTPUT"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           { echo 'notes<<EOF'; echo "$NOTES"; echo EOF; } >> "$GITHUB_OUTPUT"
-          if [ -z "$TEST" ] && gh release view "$VER" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "$VER уже выпущена"; echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+          # Готов только опубликованный релиз, который примет встроенный апдейтер: versionCode в описании,
+          # один APK NagramXF-<тег>-<versionCode>-arm64-v8a.apk и его строка в SHA256SUMS. Черновик от упавшей
+          # загрузки пересобирается, неполный опубликованный релиз и сбой запроса останавливают сборку.
+          SKIP=false
+          if [ -z "$TEST" ]; then
+            if REL=$(gh release view "$VER" -R "$GITHUB_REPOSITORY" --json isDraft,assets,body 2>"$RUNNER_TEMP/rel.err"); then
+              RCODE=$(printf '%s' "$REL" | jq -r .body | sed -n 's/^versionCode \([0-9]\{1,9\}\)\r\{0,1\}$/\1/p' | head -1)
+              RAPK=NagramXF-$VER-$RCODE-arm64-v8a.apk
+              if [ -n "$RCODE" ] && printf '%s' "$REL" | jq -e --arg apk "$RAPK" '(.isDraft | not)
+                  and ([.assets[] | select(.name | endswith(".apk"))] | map(.name) == [$apk])
+                  and any(.assets[]; .name == "SHA256SUMS" and .size > 0)' >/dev/null \
+                && gh release download "$VER" -R "$GITHUB_REPOSITORY" -p SHA256SUMS -O - \
+                  | grep -Eq "^[0-9a-f]{64} [ *]$RAPK\$"; then
+                echo "$VER уже выпущена"; SKIP=true
+              elif printf '%s' "$REL" | jq -e .isDraft >/dev/null; then
+                echo "::warning::$VER — черновик от прошлой попытки, пересобираю"
+              else
+                echo "::error::релиз $VER опубликован не полностью (нет APK, SHA256SUMS или versionCode), удалить вручную"; exit 1
+              fi
+            elif ! grep -qi 'release not found' "$RUNNER_TEMP/rel.err"; then
+              echo "::error::не удалось проверить релиз $VER: $(cat "$RUNNER_TEMP/rel.err")"; exit 1
+            fi
           fi
+          echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
 
       - name: Checkout composed tree
         if: steps.compose.outputs.skip == 'false'
@@ -167,6 +186,7 @@ jobs:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           COMMIT_ID: ${{ steps.compose.outputs.id }}
+          VER: ${{ steps.compose.outputs.ver }}
           NATIVE_TARGET: arm64-v8a
         run: |
           set -eu
@@ -191,7 +211,8 @@ jobs:
           KS=$RUNNER_TEMP/personal.keystore
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
           TASK=assembleNormalRelease
-          set --
+          # Встроенный апдейтер (feat/personal-self-update) сверяет свой тег с releases/latest этого репозитория.
+          set -- -PPERSONAL_RELEASE_TAG="$VER" -PPERSONAL_UPDATE_REPO="$GITHUB_REPOSITORY"
           if [ -n "$TEST" ]; then
             TASK=assembleNormalDebug
             set -- -I ../personal/test/init.gradle
@@ -202,6 +223,22 @@ jobs:
             -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEYSTORE_PASS"
+          if [ -z "$TEST" ]; then
+            # Встроенный апдейтер сверяет пакет, versionName = тег, versionCode из описания релиза и подпись:
+            # проверить их до публикации.
+            set -- TMessagesProj/build/outputs/apk/normal/release/*.apk
+            [ $# = 1 ] && [ -f "$1" ] || { echo "::error::ожидался один APK, найдено: $*"; exit 1; }
+            BT=$ANDROID_HOME/build-tools/36.0.0
+            BADGING=$("$BT/aapt2" dump badging "$1")
+            CODE=$((100000 + GITHUB_RUN_NUMBER))
+            printf '%s\n' "$BADGING" | grep -q "^package: name='$PKG' versionCode='$CODE' versionName='$VER'" || {
+              echo "::error::APK не тот: ожидался $PKG $CODE $VER"; printf '%s\n' "$BADGING" | grep '^package:'; exit 1; }
+            printf '%s\n' "$BADGING" | grep -qx "native-code: 'arm64-v8a'" || {
+              echo "::error::APK не только arm64-v8a"; printf '%s\n' "$BADGING" | grep '^native-code'; exit 1; }
+            WANT=$(keytool -exportcert -keystore "$KS" -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" | sha256sum | cut -d' ' -f1)
+            GOT=$("$BT/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
+            [ "$GOT" = "$WANT" ] || { echo "::error::APK подписан не нашим ключом: $GOT"; exit 1; }
+          fi
           rm -f "$KS"
 
       - name: Upload test APK
@@ -223,4 +260,30 @@ jobs:
           set -eu
           set -- TMessagesProj/build/outputs/apk/normal/release/*.apk
           [ $# = 1 ] && [ -f "$1" ] || { echo "::error::ожидался один APK, найдено: $*"; exit 1; }
-          gh release create "$VER" "$1" -R "$GITHUB_REPOSITORY" --target main --title "$VER" --notes "$NOTES"
+          # Своё имя ассета без скобок (GitHub заменял их точками), SHA256SUMS для проверки во встроенном
+          # апдейтере и строка versionCode в описании: по ней апдейтер понимает, что релиз новее.
+          CODE=$((100000 + GITHUB_RUN_NUMBER))
+          OUT=$RUNNER_TEMP/release
+          ASSET=NagramXF-$VER-$CODE-arm64-v8a.apk
+          mkdir -p "$OUT"
+          cp "$1" "$OUT/$ASSET"
+          (cd "$OUT" && sha256sum "$ASSET" > SHA256SUMS && cat SHA256SUMS)
+          # Черновик от прошлой упавшей загрузки мешал бы создать релиз; опубликованный не трогать.
+          if [ "$(gh release view "$VER" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)" = true ]; then
+            gh release delete "$VER" -R "$GITHUB_REPOSITORY" --yes
+          fi
+          # Апдейтер смотрит только releases/latest, поэтому новый релиз всегда latest и его versionCode обязан
+          # быть больше, чем у текущего latest. Перезапуск старого запуска (тот же номер, меньший versionCode)
+          # не публикуется: тег остаётся свободным для следующего запуска. Запуски идут по очереди (concurrency).
+          if LATEST_BODY=$(gh release view -R "$GITHUB_REPOSITORY" --json body --jq .body 2>"$RUNNER_TEMP/latest.err"); then
+            LATEST_CODE=$(printf '%s\n' "$LATEST_BODY" | sed -n 's/^versionCode \([0-9]\{1,9\}\)\r\{0,1\}$/\1/p' | head -1)
+            # У релизов до встроенного апдейтера строки versionCode нет: они заведомо старше.
+            if [ -n "$LATEST_CODE" ] && [ "$CODE" -le "$LATEST_CODE" ]; then
+              echo "::error::versionCode $CODE не больше, чем у latest ($LATEST_CODE): перезапуск старого запуска, запустите сборку заново"; exit 1
+            fi
+          elif ! grep -qi 'release not found' "$RUNNER_TEMP/latest.err"; then
+            echo "::error::не удалось узнать latest: $(cat "$RUNNER_TEMP/latest.err")"; exit 1
+          fi
+          gh release create "$VER" "$OUT/$ASSET" "$OUT/SHA256SUMS" -R "$GITHUB_REPOSITORY" --target main --title "$VER" --latest \
+            --notes "$NOTES
+          versionCode $CODE"
