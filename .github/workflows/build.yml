@@ -211,8 +211,9 @@ jobs:
           KS=$RUNNER_TEMP/personal.keystore
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
           TASK=assembleNormalRelease
-          # Встроенный апдейтер (feat/personal-self-update) сверяет свой тег с releases/latest этого репозитория.
-          set -- -PPERSONAL_RELEASE_TAG="$VER" -PPERSONAL_UPDATE_REPO="$GITHUB_REPOSITORY"
+          # Встроенный апдейтер (feat/github-release-updater, PR в XF) проверяет releases/latest этого репозитория.
+          # Публикуется один flavor (normal, arm64-v8a в имени APK), поэтому GITHUB_UPDATE_ASSET_FILTER не нужен.
+          set -- -PGITHUB_UPDATE_REPO="$GITHUB_REPOSITORY" -PGITHUB_RELEASE_TAG="$VER"
           if [ -n "$TEST" ]; then
             TASK=assembleNormalDebug
             set -- -I ../personal/test/init.gradle
