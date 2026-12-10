@@ -3,5 +3,6 @@
 # feat/github-release-updater — PR в XF (апдейтер из GitHub Releases); personal/about — только личная сборка,
 # экран «О проекте» поверх апдейтера, в XF не предлагается.
 fix/unifiedpush-webpush
+fix/bot-forum-mark-read
 feat/github-release-updater
 personal/about
