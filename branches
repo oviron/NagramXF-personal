@@ -2,7 +2,6 @@
 # fix/<тема> — PR в Keeperorowner/NagramXF; update/<код Telegram> — наше слияние нового Telegram.
 # feat/github-release-updater — PR в XF (апдейтер из GitHub Releases); personal/about — только личная сборка,
 # экран «О проекте» поверх апдейтера, в XF не предлагается.
-fix/submodule-pointers
 fix/unifiedpush-webpush
 feat/github-release-updater
 personal/about
