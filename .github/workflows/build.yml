@@ -112,23 +112,36 @@ jobs:
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           { echo 'notes<<EOF'; echo "$NOTES"; echo EOF; } >> "$GITHUB_OUTPUT"
           # Готов только опубликованный релиз, который примет встроенный апдейтер: versionCode в описании,
-          # один APK NagramXF-<тег>-<versionCode>-arm64-v8a.apk и его строка в SHA256SUMS. Черновик от упавшей
-          # загрузки пересобирается, неполный опубликованный релиз и сбой запроса останавливают сборку.
+          # один APK NagramXF-<тег>-<versionCode>-arm64-v8a.apk, его строка в SHA256SUMS и манифест update.json
+          # (его читает апдейтер через releases/latest/download, старый апдейтер — описание и SHA256SUMS через API).
+          # Черновик от упавшей загрузки пересобирается, неполный опубликованный релиз и сбой запроса останавливают сборку.
           SKIP=false
           if [ -z "$TEST" ]; then
             if REL=$(gh release view "$VER" -R "$GITHUB_REPOSITORY" --json isDraft,assets,body 2>"$RUNNER_TEMP/rel.err"); then
               RCODE=$(printf '%s' "$REL" | jq -r .body | sed -n 's/^versionCode \([0-9]\{1,9\}\)\r\{0,1\}$/\1/p' | head -1)
               RAPK=NagramXF-$VER-$RCODE-arm64-v8a.apk
+              # SHA256SUMS и манифест должны быть ровно такими, какие пишет шаг Release для этого APK (тот же тег,
+              # versionCode, имя, размер, SHA-256): оба пересобираются и сравниваются побайтно.
               if [ -n "$RCODE" ] && printf '%s' "$REL" | jq -e --arg apk "$RAPK" '(.isDraft | not)
                   and ([.assets[] | select(.name | endswith(".apk"))] | map(.name) == [$apk])
-                  and any(.assets[]; .name == "SHA256SUMS" and .size > 0)' >/dev/null \
-                && gh release download "$VER" -R "$GITHUB_REPOSITORY" -p SHA256SUMS -O - \
-                  | grep -Eq "^[0-9a-f]{64} [ *]$RAPK\$"; then
+                  and any(.assets[]; .name == "SHA256SUMS" and .size > 0)
+                  and any(.assets[]; .name == "update.json" and .size > 0)' >/dev/null \
+                && gh release download "$VER" -R "$GITHUB_REPOSITORY" -p SHA256SUMS -O "$RUNNER_TEMP/SHA256SUMS" --clobber \
+                && RSUM=$(head -c 64 "$RUNNER_TEMP/SHA256SUMS") && printf '%s' "$RSUM" | grep -Eqx '[0-9a-f]{64}' \
+                && printf '%s  %s\n' "$RSUM" "$RAPK" | cmp -s - "$RUNNER_TEMP/SHA256SUMS" \
+                && RSIZE=$(printf '%s' "$REL" | jq -r --arg apk "$RAPK" '.assets[] | select(.name == $apk) | .size') \
+                && [ "$RCODE" -gt 0 ] && [ "$RSIZE" -gt 0 ] && [ "$RSIZE" -le 536870912 ] \
+                && gh release download "$VER" -R "$GITHUB_REPOSITORY" -p update.json -O "$RUNNER_TEMP/update.json" --clobber \
+                && RNOTES=$(jq -er '.notes | strings' "$RUNNER_TEMP/update.json") \
+                && jq -n --arg tag "$VER" --argjson code "$RCODE" --arg notes "$RNOTES" --arg name "$RAPK" \
+                  --argjson size "$RSIZE" --arg sha256 "$RSUM" \
+                  '{tag: $tag, versionCode: $code, notes: $notes, apks: [{name: $name, size: $size, sha256: $sha256}]}' \
+                  | cmp -s - "$RUNNER_TEMP/update.json"; then
                 echo "$VER уже выпущена"; SKIP=true
               elif printf '%s' "$REL" | jq -e .isDraft >/dev/null; then
                 echo "::warning::$VER — черновик от прошлой попытки, пересобираю"
               else
-                echo "::error::релиз $VER опубликован не полностью (нет APK, SHA256SUMS или versionCode), удалить вручную"; exit 1
+                echo "::error::релиз $VER опубликован не полностью (нет APK, SHA256SUMS, update.json или versionCode), удалить вручную"; exit 1
               fi
             elif ! grep -qi 'release not found' "$RUNNER_TEMP/rel.err"; then
               echo "::error::не удалось проверить релиз $VER: $(cat "$RUNNER_TEMP/rel.err")"; exit 1
@@ -211,7 +224,7 @@ jobs:
           KS=$RUNNER_TEMP/personal.keystore
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
           TASK=assembleNormalRelease
-          # Встроенный апдейтер (feat/github-release-updater, PR в XF) проверяет releases/latest этого репозитория.
+          # Встроенный апдейтер (feat/github-release-updater) читает update.json из releases/latest/download этого репозитория.
           # Публикуется один flavor (normal, arm64-v8a в имени APK), поэтому GITHUB_UPDATE_ASSET_FILTER не нужен.
           set -- -PGITHUB_UPDATE_REPO="$GITHUB_REPOSITORY" -PGITHUB_RELEASE_TAG="$VER"
           if [ -n "$TEST" ]; then
@@ -261,14 +274,22 @@ jobs:
           set -eu
           set -- TMessagesProj/build/outputs/apk/normal/release/*.apk
           [ $# = 1 ] && [ -f "$1" ] || { echo "::error::ожидался один APK, найдено: $*"; exit 1; }
-          # Своё имя ассета без скобок (GitHub заменял их точками), SHA256SUMS для проверки во встроенном
-          # апдейтере и строка versionCode в описании: по ней апдейтер понимает, что релиз новее.
+          # Своё имя ассета без скобок (GitHub заменял их точками) и манифест update.json для встроенного апдейтера:
+          # тег, versionCode, описание, размер и SHA-256 APK. Апдейтер читает его через
+          # releases/latest/download/update.json, без api.github.com с лимитом 60 анонимных запросов в час на IP.
+          # SHA256SUMS и строка versionCode в описании — для апдейтера в уже установленных сборках до манифеста.
           CODE=$((100000 + GITHUB_RUN_NUMBER))
           OUT=$RUNNER_TEMP/release
           ASSET=NagramXF-$VER-$CODE-arm64-v8a.apk
           mkdir -p "$OUT"
           cp "$1" "$OUT/$ASSET"
+          # Больше 512 МиБ встроенный апдейтер не скачивает: такой релиз не публиковать.
+          [ "$(stat -c %s "$OUT/$ASSET")" -le 536870912 ] || { echo "::error::APK больше 512 МиБ"; exit 1; }
           (cd "$OUT" && sha256sum "$ASSET" > SHA256SUMS && cat SHA256SUMS)
+          jq -n --arg tag "$VER" --argjson code "$CODE" --arg notes "$NOTES" --arg name "$ASSET" \
+            --argjson size "$(stat -c %s "$OUT/$ASSET")" --arg sha256 "$(cut -d' ' -f1 "$OUT/SHA256SUMS")" \
+            '{tag: $tag, versionCode: $code, notes: $notes, apks: [{name: $name, size: $size, sha256: $sha256}]}' > "$OUT/update.json"
+          cat "$OUT/update.json"
           # Черновик от прошлой упавшей загрузки мешал бы создать релиз; опубликованный не трогать.
           if [ "$(gh release view "$VER" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)" = true ]; then
             gh release delete "$VER" -R "$GITHUB_REPOSITORY" --yes
@@ -285,6 +306,6 @@ jobs:
           elif ! grep -qi 'release not found' "$RUNNER_TEMP/latest.err"; then
             echo "::error::не удалось узнать latest: $(cat "$RUNNER_TEMP/latest.err")"; exit 1
           fi
-          gh release create "$VER" "$OUT/$ASSET" "$OUT/SHA256SUMS" -R "$GITHUB_REPOSITORY" --target main --title "$VER" --latest \
+          gh release create "$VER" "$OUT/$ASSET" "$OUT/SHA256SUMS" "$OUT/update.json" -R "$GITHUB_REPOSITORY" --target main --title "$VER" --latest \
             --notes "$NOTES
           versionCode $CODE"
