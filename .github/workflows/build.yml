@@ -6,11 +6,6 @@
 name: Personal build
 
 on:
-  schedule:
-    - cron: '17 */6 * * *'
-  push:
-    branches: [main]
-    paths: [branches, .github/workflows/build.yml]
   workflow_dispatch:
     inputs:
       test:

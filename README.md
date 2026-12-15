@@ -6,7 +6,7 @@
 
 Сборка не отдельный форк, а canary XF плюс наши ветки, которые XF ещё не влила. Любое изменение сначала уходит PR в Keeperorowner/NagramXF. Пока PR открыт, его ветка из `oviron/NagramXF` записана в `branches` и попадает в личную сборку. После слияния в canary строка удаляется, и сборка снова совпадает с XF.
 
-Собирает GitHub Actions этого репозитория (`.github/workflows/build.yml`) каждые 6 часов, при изменении `branches` и по кнопке (или `personal.sh`):
+Собирает GitHub Actions этого репозитория (`.github/workflows/build.yml`) по ручному запуску (`workflow_dispatch` — кузней по её правилам выпуска, из интерфейса GitHub Actions или через `personal.sh`):
 
 1. Берёт свежий `canary` Keeperorowner/NagramXF.
 2. Сливает по порядку ветки из `branches` (из `oviron/NagramXF`). Ветку, которая уже есть в canary, пропускает с предупреждением в логе запуска: её надо убрать из списка. Конфликт останавливает сборку.
