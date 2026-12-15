@@ -171,7 +171,7 @@ jobs:
 
       - name: Set up Android SDK
         if: steps.compose.outputs.skip == 'false'
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: "build-tools;36.0.0 ndk;27.2.12479018 platforms;android-36"
 
