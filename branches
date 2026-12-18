@@ -4,5 +4,9 @@
 # экран «О проекте» поверх апдейтера, в XF не предлагается.
 fix/forum-read-push-refresh
 fix/forum-fcm-push
+fix/bot-forum-read-sync
+fix/thread-read-state
+fix/monoforum-read-inbox
+fix/ghost-read-topic
 feat/github-release-updater
 personal/about
