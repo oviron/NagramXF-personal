@@ -1,6 +1,6 @@
 # Личная сборка: upstream/canary XF + ветки из branches, release-APK arm64 своей подписью,
-# релиз в этом репозитории для Obtainium. Если состав сборки не изменился, релиз уже есть
-# и сборка не запускается.
+# релиз <версия Telegram>-r<N> в этом репозитории для Obtainium. Если состав сборки совпадает
+# с последним релизом, сборка не запускается.
 # Ручной запуск с test: canary + перечисленные ветки, debug-APK пакета .test с оверлеем
 # test/, артефакт test-apk вместо релиза.
 name: Personal build
@@ -96,52 +96,69 @@ jobs:
           # Хеш состава: дерево кода плюс api_id, с которым собирается APK.
           API_ID=$(printf '%s' "$LOCAL_PROPERTIES" | base64 -d | sed -n 's/^TELEGRAM_APP_ID=//p')
           [ -n "$API_ID" ] || { echo "::error::нет TELEGRAM_APP_ID в секрете LOCAL_PROPERTIES"; exit 1; }
-          # Буква g перед хешем: Obtainium со «Скрывать откаты» сравнивает цифры после версии
-          # Telegram как число, и случайный хеш с цифрами в начале выглядел бы откатом.
-          ID=g$(printf '%s api_id=%s\n' "$(git rev-parse "$CUR^{tree}")" "$API_ID" | git hash-object --stdin)
+          SRC=$(printf '%s api_id=%s\n' "$(git rev-parse "$CUR^{tree}")" "$API_ID" | git hash-object --stdin)
+          ID=g$SRC
           BUILD_NAME=$(git show "$CUR":gradle.properties | sed -n 's/^APP_VERSION_NAME=//p')
-          VER=$BUILD_NAME-$(echo "$ID" | cut -c1-7)
-          echo "Состав: $VER"; echo "$NOTES"
+          echo "Состав: $BUILD_NAME, source $SRC"; echo "$NOTES"
           echo "commit=$CUR" >> "$GITHUB_OUTPUT"
           echo "id=$ID" >> "$GITHUB_OUTPUT"
-          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          echo "src=$SRC" >> "$GITHUB_OUTPUT"
           { echo 'notes<<EOF'; echo "$NOTES"; echo EOF; } >> "$GITHUB_OUTPUT"
+          # Тег релиза: <версия Telegram>-r<N>, N — следующий за наибольшим опубликованным r<N> этой версии Telegram
+          # (с новой версией снова r1). Obtainium сравнивает цифры после версии Telegram как число: r1 < r2 < r10,
+          # а буква r больше g, поэтому переход со старых тегов <версия>-g<хеш> не выглядит откатом.
+          # Хеш состава (дерево кода плюс api_id) пишется строкой source <хеш> в описание релиза: если он совпадает
+          # с последним релизом, сборка не запускается и N не растёт. У старых релизов без строки source хеш
+          # был в теге (<версия>-g<первые 6 символов>).
           # Готов только опубликованный релиз, который примет встроенный апдейтер: versionCode в описании,
           # один APK NagramXF-<тег>-<versionCode>-arm64-v8a.apk, его строка в SHA256SUMS и манифест update.json
           # (его читает апдейтер через releases/latest/download, старый апдейтер — описание и SHA256SUMS через API).
-          # Черновик от упавшей загрузки пересобирается, неполный опубликованный релиз и сбой запроса останавливают сборку.
+          # Неполный опубликованный последний релиз с тем же составом и сбой запроса останавливают сборку.
           SKIP=false
+          VER=$BUILD_NAME-$(echo "$ID" | cut -c1-7)
           if [ -z "$TEST" ]; then
-            if REL=$(gh release view "$VER" -R "$GITHUB_REPOSITORY" --json isDraft,assets,body 2>"$RUNNER_TEMP/rel.err"); then
-              RCODE=$(printf '%s' "$REL" | jq -r .body | sed -n 's/^versionCode \([0-9]\{1,9\}\)\r\{0,1\}$/\1/p' | head -1)
-              RAPK=NagramXF-$VER-$RCODE-arm64-v8a.apk
-              # SHA256SUMS и манифест должны быть ровно такими, какие пишет шаг Release для этого APK (тот же тег,
-              # versionCode, имя, размер, SHA-256): оба пересобираются и сравниваются побайтно.
-              if [ -n "$RCODE" ] && printf '%s' "$REL" | jq -e --arg apk "$RAPK" '(.isDraft | not)
-                  and ([.assets[] | select(.name | endswith(".apk"))] | map(.name) == [$apk])
-                  and any(.assets[]; .name == "SHA256SUMS" and .size > 0)
-                  and any(.assets[]; .name == "update.json" and .size > 0)' >/dev/null \
-                && gh release download "$VER" -R "$GITHUB_REPOSITORY" -p SHA256SUMS -O "$RUNNER_TEMP/SHA256SUMS" --clobber \
-                && RSUM=$(head -c 64 "$RUNNER_TEMP/SHA256SUMS") && printf '%s' "$RSUM" | grep -Eqx '[0-9a-f]{64}' \
-                && printf '%s  %s\n' "$RSUM" "$RAPK" | cmp -s - "$RUNNER_TEMP/SHA256SUMS" \
-                && RSIZE=$(printf '%s' "$REL" | jq -r --arg apk "$RAPK" '.assets[] | select(.name == $apk) | .size') \
-                && [ "$RCODE" -gt 0 ] && [ "$RSIZE" -gt 0 ] && [ "$RSIZE" -le 536870912 ] \
-                && gh release download "$VER" -R "$GITHUB_REPOSITORY" -p update.json -O "$RUNNER_TEMP/update.json" --clobber \
-                && RNOTES=$(jq -er '.notes | strings' "$RUNNER_TEMP/update.json") \
-                && jq -n --arg tag "$VER" --argjson code "$RCODE" --arg notes "$RNOTES" --arg name "$RAPK" \
-                  --argjson size "$RSIZE" --arg sha256 "$RSUM" \
-                  '{tag: $tag, versionCode: $code, notes: $notes, apks: [{name: $name, size: $size, sha256: $sha256}]}' \
-                  | cmp -s - "$RUNNER_TEMP/update.json"; then
-                echo "$VER уже выпущена"; SKIP=true
-              elif printf '%s' "$REL" | jq -e .isDraft >/dev/null; then
-                echo "::warning::$VER — черновик от прошлой попытки, пересобираю"
-              else
-                echo "::error::релиз $VER опубликован не полностью (нет APK, SHA256SUMS, update.json или versionCode), удалить вручную"; exit 1
+            if REL=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName,isDraft,assets,body 2>"$RUNNER_TEMP/rel.err"); then
+              RTAG=$(printf '%s' "$REL" | jq -r .tagName)
+              RSRC=$(printf '%s' "$REL" | jq -r .body | sed -n 's/^source \([0-9a-f]\{40\}\)\r\{0,1\}$/\1/p' | head -1)
+              if [ "$RSRC" = "$SRC" ] || { [ -z "$RSRC" ] && [ "$RTAG" = "$VER" ]; }; then
+                RCODE=$(printf '%s' "$REL" | jq -r .body | sed -n 's/^versionCode \([0-9]\{1,9\}\)\r\{0,1\}$/\1/p' | head -1)
+                RAPK=NagramXF-$RTAG-$RCODE-arm64-v8a.apk
+                # SHA256SUMS и манифест должны быть ровно такими, какие пишет шаг Release для этого APK (тот же тег,
+                # versionCode, имя, размер, SHA-256): оба пересобираются и сравниваются побайтно.
+                if [ -n "$RCODE" ] && printf '%s' "$REL" | jq -e --arg apk "$RAPK" '(.isDraft | not)
+                    and ([.assets[] | select(.name | endswith(".apk"))] | map(.name) == [$apk])
+                    and any(.assets[]; .name == "SHA256SUMS" and .size > 0)
+                    and any(.assets[]; .name == "update.json" and .size > 0)' >/dev/null \
+                  && gh release download "$RTAG" -R "$GITHUB_REPOSITORY" -p SHA256SUMS -O "$RUNNER_TEMP/SHA256SUMS" --clobber \
+                  && RSUM=$(head -c 64 "$RUNNER_TEMP/SHA256SUMS") && printf '%s' "$RSUM" | grep -Eqx '[0-9a-f]{64}' \
+                  && printf '%s  %s\n' "$RSUM" "$RAPK" | cmp -s - "$RUNNER_TEMP/SHA256SUMS" \
+                  && RSIZE=$(printf '%s' "$REL" | jq -r --arg apk "$RAPK" '.assets[] | select(.name == $apk) | .size') \
+                  && [ "$RCODE" -gt 0 ] && [ "$RSIZE" -gt 0 ] && [ "$RSIZE" -le 536870912 ] \
+                  && gh release download "$RTAG" -R "$GITHUB_REPOSITORY" -p update.json -O "$RUNNER_TEMP/update.json" --clobber \
+                  && RNOTES=$(jq -er '.notes | strings' "$RUNNER_TEMP/update.json") \
+                  && jq -n --arg tag "$RTAG" --argjson code "$RCODE" --arg notes "$RNOTES" --arg name "$RAPK" \
+                    --argjson size "$RSIZE" --arg sha256 "$RSUM" \
+                    '{tag: $tag, versionCode: $code, notes: $notes, apks: [{name: $name, size: $size, sha256: $sha256}]}' \
+                    | cmp -s - "$RUNNER_TEMP/update.json"; then
+                  echo "$RTAG с этим составом уже выпущена"; SKIP=true; VER=$RTAG
+                else
+                  echo "::error::релиз $RTAG с этим составом опубликован не полностью (нет APK, SHA256SUMS, update.json или versionCode), удалить вручную"; exit 1
+                fi
               fi
             elif ! grep -qi 'release not found' "$RUNNER_TEMP/rel.err"; then
-              echo "::error::не удалось проверить релиз $VER: $(cat "$RUNNER_TEMP/rel.err")"; exit 1
+              echo "::error::не удалось проверить последний релиз: $(cat "$RUNNER_TEMP/rel.err")"; exit 1
+            fi
+            if [ "$SKIP" = false ]; then
+              # Черновики от упавшей загрузки не считаются: их тег занимается заново, шаг Release удалит черновик.
+              TAGS=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+                --jq '.[] | select(.draft | not) | .tag_name') || { echo "::error::не удалось получить список релизов"; exit 1; }
+              N=$(printf '%s\n' "$TAGS" | BUILD_NAME=$BUILD_NAME awk 'index($0, ENVIRON["BUILD_NAME"] "-r") == 1 {
+                  n = substr($0, length(ENVIRON["BUILD_NAME"]) + 3); if (n ~ /^[0-9]+$/ && n + 0 > m) m = n + 0 } END { print m + 1 }')
+              VER=$BUILD_NAME-r$N
             fi
           fi
+          echo "Тег: $VER"
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
 
       - name: Checkout composed tree
@@ -265,6 +282,7 @@ jobs:
         env:
           VER: ${{ steps.compose.outputs.ver }}
           NOTES: ${{ steps.compose.outputs.notes }}
+          SRC: ${{ steps.compose.outputs.src }}
         run: |
           set -eu
           set -- TMessagesProj/build/outputs/apk/normal/release/*.apk
@@ -303,4 +321,5 @@ jobs:
           fi
           gh release create "$VER" "$OUT/$ASSET" "$OUT/SHA256SUMS" "$OUT/update.json" -R "$GITHUB_REPOSITORY" --target main --title "$VER" --latest \
             --notes "$NOTES
+          source $SRC
           versionCode $CODE"
