@@ -101,7 +101,6 @@ jobs:
           BUILD_NAME=$(git show "$CUR":gradle.properties | sed -n 's/^APP_VERSION_NAME=//p')
           echo "Состав: $BUILD_NAME, source $SRC"; echo "$NOTES"
           echo "commit=$CUR" >> "$GITHUB_OUTPUT"
-          echo "id=$ID" >> "$GITHUB_OUTPUT"
           echo "src=$SRC" >> "$GITHUB_OUTPUT"
           { echo 'notes<<EOF'; echo "$NOTES"; echo EOF; } >> "$GITHUB_OUTPUT"
           # Тег релиза: <версия Telegram>-r<N>, N — следующий за наибольшим опубликованным r<N> этой версии Telegram
@@ -158,6 +157,11 @@ jobs:
             fi
           fi
           echo "Тег: $VER"
+          # versionName = APP_VERSION_NAME-<первые 7 символов COMMIT_ID> (TMessagesProj/build.gradle), а встроенный
+          # апдейтер требует versionName = тег: COMMIT_ID — суффикс тега после версии Telegram (r<N> или g<хеш>).
+          ID=${VER#"$BUILD_NAME-"}
+          [ "$SKIP" = true ] || { [ "$BUILD_NAME-$ID" = "$VER" ] && [ ${#ID} -le 7 ]; } || { echo "::error::суффикс тега $VER не помещается в versionName"; exit 1; }
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
 
