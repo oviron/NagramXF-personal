@@ -5,6 +5,7 @@
 fix/forum-read-push-refresh
 fix/forum-fcm-push
 fix/fcm-read-dismiss
+fix/live-story-push-dialog
 fix/bot-forum-read-sync
 fix/thread-read-state
 fix/monoforum-read-inbox
