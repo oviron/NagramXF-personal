@@ -7,9 +7,6 @@ fix/forum-fcm-push
 fix/fcm-read-dismiss
 fix/live-story-push-dialog
 fix/live-story-push-restore
-fix/bot-forum-read-sync
-fix/thread-read-state
-fix/monoforum-read-inbox
 fix/ghost-read-topic
 fix/bot-forum-new-topic-binding
 fix/webview-media-permission-reuse
