@@ -10,6 +10,7 @@ fix/live-story-push-restore
 fix/ghost-read-topic
 fix/bot-forum-new-topic-binding
 fix/webview-media-permission-reuse
+fix/thread-read-state
 fix/viewer-orientation-pip
 feat/github-release-updater
 personal/about
