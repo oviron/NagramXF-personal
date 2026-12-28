@@ -12,5 +12,6 @@ fix/bot-forum-new-topic-binding
 fix/webview-media-permission-reuse
 fix/thread-read-state
 fix/viewer-orientation-pip
+fix/attachment-trim-anr
 feat/github-release-updater
 personal/about
