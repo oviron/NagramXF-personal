@@ -14,6 +14,5 @@ fix/webview-media-permission-reuse
 fix/thread-read-state
 fix/viewer-orientation-pip
 fix/attachment-trim-anr
-fix/plugin-runtime-deps
 feat/github-release-updater
 personal/about
