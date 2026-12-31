@@ -5,10 +5,10 @@
 [English](README.md) · **Русский**
 
 <p>
-  <a href="https://github.com/oviron/NagramXF-personal/releases/latest"><img src="https://img.shields.io/github/v/release/oviron/NagramXF-personal?style=flat-square&color=5CB3FF" alt="Release"></a>
-  <a href="https://github.com/oviron/NagramXF-personal/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/oviron/NagramXF-personal/build.yml?branch=main&style=flat-square&label=build" alt="Build"></a>
-  <img src="https://img.shields.io/badge/Android_8.1%2B-arm64-162B3D?style=flat-square" alt="Android 8.1 or newer, arm64">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2B6CB0?style=flat-square" alt="License: GPL-3.0"></a>
+  <a href="https://github.com/oviron/NagramXF-personal/releases/latest"><img src="https://img.shields.io/github/v/release/oviron/NagramXF-personal?style=flat-square&color=5CB3FF" alt="Последний релиз"></a>
+  <a href="https://github.com/oviron/NagramXF-personal/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/oviron/NagramXF-personal/build.yml?branch=main&style=flat-square&label=build" alt="Состояние сборки"></a>
+  <img src="https://img.shields.io/badge/Android_8.1%2B-arm64-162B3D?style=flat-square" alt="Android 8.1 и новее, arm64">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2B6CB0?style=flat-square" alt="Лицензия GPL-3.0"></a>
 </p>
 
 </div>
@@ -43,7 +43,7 @@ f1bb85cb5122a47b1a6cb2a474de32d0878dad004bf3b63cc94a67b83f37a516
 
 ## Обновление и удаление
 
-Строка обновления - первая в «Настройках N»: показывает установленную версию и состояние (последняя версия, «Обновить до …», загрузка с процентом, ошибка). Тап при известном обновлении сразу скачивает и ставит его (остаётся только системное подтверждение), иначе проверяет и предлагает установку в диалоге. Долгий тап включает или выключает проверку раз в сутки. Найденное фоновой проверкой обновление предлагается при открытии приложения и остаётся в строке после «Позже».
+Строка обновления - первая в «Настройках N», настройках самого Nagram XF: показывает установленную версию и состояние (последняя версия, «Обновить до …», загрузка с процентом, ошибка). Тап при известном обновлении сразу скачивает и ставит его (остаётся только системное подтверждение), иначе проверяет и предлагает установку в диалоге. Долгий тап включает или выключает проверку раз в сутки. Найденное фоновой проверкой обновление предлагается при открытии приложения и остаётся в строке после «Позже».
 
 Релиз считается новее, если `versionCode` в манифесте больше установленного. Перед установкой апдейтер сверяет размер и SHA-256, имя пакета, versionCode и подпись.
 
@@ -59,7 +59,7 @@ f1bb85cb5122a47b1a6cb2a474de32d0878dad004bf3b63cc94a67b83f37a516
 
 Это не отдельный форк, а canary XF плюс наши ветки, которые XF ещё не влила. Большинство изменений сначала уходит PR в Keeperorowner/NagramXF; `personal/about`, экран «О проекте», предназначен только для этой сборки. Пока PR открыт, его ветка из `oviron/NagramXF` записана в `branches` и попадает в сборку. После слияния в canary строка удаляется. Несколько веток остаются здесь и после закрытия PR.
 
-Собирает GitHub Actions этого репозитория ([`build.yml`](.github/workflows/build.yml)) по ручному запуску:
+Сборку запускают вручную в GitHub Actions этого репозитория ([`build.yml`](.github/workflows/build.yml)). Workflow:
 
 1. Берёт свежий `canary` Keeperorowner/NagramXF.
 2. Сливает по порядку ветки из `branches`. Ветку, которая уже есть в canary, пропускает с предупреждением в логе: её надо убрать из списка. Конфликт останавливает сборку.
@@ -86,7 +86,7 @@ gh run download <id запуска> -R oviron/NagramXF-personal -n test-apk -D <
 
 XF обычно вливает новый Telegram за 2-7 дней. Если ждать не хочется:
 
-1. Ветка `update/<код Telegram>` от `canary` в `oviron/NagramXF`, в неё cherry-pick коммитов официального Telegram после предыдущей версии и адаптация NagramXF.
+1. Ветка `update/<код Telegram>` (код - это `APP_VERSION_CODE` из `gradle.properties`) от `canary` в `oviron/NagramXF`, в неё cherry-pick коммитов официального Telegram после предыдущей версии и адаптация NagramXF.
 2. PR в Keeperorowner/NagramXF.
 3. Строка `update/<код>` в начале `branches`. Если какой-то из открытых `fix/*` конфликтует с новым Telegram, его адаптированная копия кладётся в `personal/<тема>-<код>` (чтобы не ломать открытый PR против старой `canary`) и подставляется в `branches`, пока XF не вольёт новый Telegram.
 
