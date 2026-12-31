@@ -1,61 +1,100 @@
-# NagramXF personal
+<div align="center">
 
-Личная сборка [NagramXF](https://github.com/Keeperorowner/NagramXF) для телефона: свежий Telegram с функциями AyuGram и exteraGram, собранный из открытого кода. Obtainium на телефоне следит за релизами этого репозитория.
+<a href="https://github.com/oviron/NagramXF-personal"><img src="https://raw.githubusercontent.com/oviron/oviron/main/brand/banner-NagramXF-personal.jpg" alt="Nagram XF, personal build: Nagram XF plus fixes still waiting upstream" width="100%"></a>
 
-## Как устроено
+**English** · [Русский](README.ru.md)
 
-Сборка не отдельный форк, а canary XF плюс наши ветки, которые XF ещё не влила. Любое изменение сначала уходит PR в Keeperorowner/NagramXF. Пока PR открыт, его ветка из `oviron/NagramXF` записана в `branches` и попадает в личную сборку. После слияния в canary строка удаляется, и сборка снова совпадает с XF.
+<p>
+  <a href="https://github.com/oviron/NagramXF-personal/releases/latest"><img src="https://img.shields.io/github/v/release/oviron/NagramXF-personal?style=flat-square&color=5CB3FF" alt="Release"></a>
+  <a href="https://github.com/oviron/NagramXF-personal/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/oviron/NagramXF-personal/build.yml?branch=main&style=flat-square&label=build" alt="Build"></a>
+  <img src="https://img.shields.io/badge/Android_8.1%2B-arm64-162B3D?style=flat-square" alt="Android 8.1 or newer, arm64">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2B6CB0?style=flat-square" alt="License: GPL-3.0"></a>
+</p>
 
-Собирает GitHub Actions этого репозитория (`.github/workflows/build.yml`) по ручному запуску (`workflow_dispatch` — кузней по её правилам выпуска, из интерфейса GitHub Actions или через `personal.sh`):
+</div>
 
-1. Берёт свежий `canary` Keeperorowner/NagramXF.
-2. Сливает по порядку ветки из `branches` (из `oviron/NagramXF`). Ветку, которая уже есть в canary, пропускает с предупреждением в логе запуска: её надо убрать из списка. Конфликт останавливает сборку.
-3. Если последний релиз собран из того же состава (строка `source <хеш>` в его описании), на этом заканчивает (около минуты).
-4. Собирает `normalRelease` под arm64 с пакетом `fork.risin42.nagramx.dev` и подписывает ключом из секретов.
-5. Выпускает релиз с APK `NagramXF-<тег>-<versionCode>-arm64-v8a.apk`, манифестом `update.json` для встроенного апдейтера, файлом `SHA256SUMS` и строкой `versionCode N` в описании.
+# Nagram XF, personal build
 
-Версия и тег релиза: `<версия Telegram>-r<N>`, например `13.4.6-r1`, `13.4.6-r2`; с новой версией Telegram счётчик начинается снова с `r1`. N — следующий за наибольшим опубликованным `r<N>` этой версии. Obtainium с настройкой «Скрывать откаты» сравнивает цифры после версии Telegram как число, поэтому `r10` новее `r9`; буква `r` больше `g`, так что переход со старых тегов `<версия>-g<хеш>` (до 19.12.2026) не выглядит откатом. Хеш состава считается от дерева кода и api_id и пишется строкой `source <хеш>` в описание релиза: если он совпадает с последним релизом, повторный запуск ничего не выпускает и N не растёт. versionCode сборка ставит свой: 100000 + номер запуска workflow, поэтому он только растёт и Android ставит каждую сборку поверх как обновление (versionCode XF менялся в обе стороны при перезаписи canary: 1252, 1254, 1253).
+A build of [Nagram XF](https://github.com/Keeperorowner/NagramXF), an unofficial Telegram client for Android with most features of AyuGram and exteraGram. It takes the current `canary` branch of Nagram XF and adds fixes that are not merged there yet. This repository holds the build scripts and the releases; the code of the fixes is in [oviron/NagramXF](https://github.com/oviron/NagramXF).
 
-## Встроенный апдейтер
+**Status:** maintained build, released as needed. One APK for arm64 phones with Android 8.1 or newer. It is not an official Nagram XF or Telegram release.
 
-Ветка `feat/github-release-updater` добавляет в приложение обновление из релизов этого репозитория (PR в XF закрыт автором, ветка живёт в личной сборке), `personal/about` — экран «О проекте» личной сборки. Строка обновления — первая в «Настройках N»: показывает установленную версию и состояние (последняя версия / «Обновить до …» / загрузка с процентом / ошибка). Тап при известном обновлении сразу скачивает и ставит (остаётся только системное подтверждение), иначе проверяет и предлагает установку в диалоге. Долгий тап — включить или выключить проверку раз в сутки. Найденное фоновой проверкой обновление предлагается диалогом при открытии приложения и остаётся в строке после «Позже». Проверка читает `https://github.com/oviron/NagramXF-personal/releases/latest/download/update.json` (тег, versionCode, описание, имя, размер и SHA-256 APK), APK качается из `releases/download/<тег>/`. `api.github.com` апдейтер не трогает: анонимный REST API даёт 60 запросов в час на IP, и на общем VPN-выходе их выбирают чужие клиенты — проверка падала с «HTTP 403». Если GitHub всё же ответит лимитом (429 или 403 с `Retry-After` / `x-ratelimit-remaining: 0`), апдейтер пишет, что это лимит и когда повторить, а суточная проверка откладывается до этого времени (не меньше чем на час и не больше чем на сутки). Релиз считается новее, если `versionCode` из манифеста больше установленного. Перед установкой апдейтер сверяет размер и SHA-256 из манифеста, имя пакета, versionCode и подпись. `SHA256SUMS` и строка `versionCode N` в описании остаются для апдейтера в сборках до 14.12.2026, который ходил через API. Сборка передаёт апдейтеру репозиторий и тег (`-PGITHUB_UPDATE_REPO`, `-PGITHUB_RELEASE_TAG`); в debug-сборках, в том числе в тестовой `.test`, апдейтер выключен.
+What it adds to Nagram XF:
 
-## Тестовая сборка
+- the branches listed in [`branches`](branches), mostly fixes for notifications, forums and Ghost Mode, almost all of them open pull requests to Nagram XF;
+- an updater that installs new versions from this repository's releases.
 
-Ручной запуск с полем `test` (ветки `oviron/NagramXF` через пробел) собирает canary с этими ветками в debug-APK пакета `fork.risin42.nagramx.test` с оверлеем `test/` и кладёт его артефактом `test-apk` на 7 дней, без релиза:
+The notes of each [release](https://github.com/oviron/NagramXF-personal/releases) list the exact commits it was built from.
+
+## Install
+
+1. Download `NagramXF-<tag>-<versionCode>-arm64-v8a.apk` from the [latest release](https://github.com/oviron/NagramXF-personal/releases/latest). Its SHA-256 is in `SHA256SUMS`.
+2. Open the file on the phone and allow installing from this source.
+
+The package is `fork.risin42.nagramx.dev`, so the app installs next to official Telegram and does not share data with it. All builds are signed with the same key; the SHA-256 of the certificate is
+
+```
+f1bb85cb5122a47b1a6cb2a474de32d0878dad004bf3b63cc94a67b83f37a516
+```
+
+### Obtainium
+
+Add `https://github.com/oviron/NagramXF-personal` as an app. Every release has a single APK, so no filter is needed. The release tag matches the `versionName` of the app.
+
+## Update and uninstall
+
+The first row of **N-Settings** shows the installed version and the state of the update. Tap it to check, or to download and install a known update. Long press turns the daily check on or off. The updater compares `versionCode`, and before installing it verifies the size, the SHA-256, the package name and the signature.
+
+Android does not install an older build over a newer one. To go back, uninstall the app first; this deletes its local data, including saved deleted messages, and you will have to log in again. After uninstalling, end the session in **Settings > Devices** of another Telegram client.
+
+## Limits and risks
+
+- Ghost Mode, saved deleted messages and similar features of Nagram XF may break the [Telegram API Terms of Service](https://core.telegram.org/api/terms). Telegram can restrict accounts that use them.
+- Only arm64 is built. For other architectures use the [Nagram XF releases](https://github.com/Keeperorowner/NagramXF/releases).
+- Push notifications go through the Firebase project of Nagram XF, which is tied to its `api_id`. The build therefore uses that `api_id`. With another one, notifications arrive only while the app is running.
+
+## How it works
+
+This is not a separate fork. Every change goes to Keeperorowner/NagramXF as a pull request first. While the pull request is open, its branch from `oviron/NagramXF` is listed in `branches` and gets into this build. Once it is merged into `canary`, the line is removed. A few branches stay after their pull request was closed.
+
+GitHub Actions builds it with [`build.yml`](.github/workflows/build.yml), started by hand:
+
+1. Takes the current `canary` of Keeperorowner/NagramXF.
+2. Merges the branches from `branches` in order. A branch that is already in `canary` is skipped with a warning. A conflict stops the build.
+3. Stops if the last release was built from the same sources (the `source <hash>` line in its notes).
+4. Builds `normalRelease` for arm64 and signs it with the key from the repository secrets.
+5. Publishes a release with the APK, `update.json` for the updater and `SHA256SUMS`.
+
+Tags look like `<Telegram version>-r<N>`, for example `13.5.0-r6`. `N` starts again at 1 with each Telegram version. `versionCode` is 100000 plus the number of the workflow run, so it only grows and every build installs over the previous one.
+
+The updater reads `releases/latest/download/update.json` and does not use `api.github.com`, because the anonymous API limit of 60 requests an hour per IP address runs out quickly on a shared VPN.
+
+## Test build
+
+A run with the `test` field merges only the named branches of `oviron/NagramXF` into `canary` and builds a debug APK with the package `fork.risin42.nagramx.test` and the overlay from `test/`. The APK is kept as the `test-apk` artifact for 7 days, without a release:
 
 ```bash
 gh workflow run build.yml -R oviron/NagramXF-personal -f test="fix/a fix/b"
-gh run download <id запуска> -R oviron/NagramXF-personal -n test-apk -D <папка>
+gh run download <run id> -R oviron/NagramXF-personal -n test-apk -D <folder>
 ```
 
-После установки через adb — `test-quiet.sh`.
+## Files
 
-## Новый Telegram раньше XF
+- `branches`: branches that are merged on top of `canary`.
+- `personal.sh`: starts the build in GitHub Actions and waits for the result.
+- `test/`: overlay for the test package: another name and icon, no notifications, pushes or autostart.
+- `test-quiet.sh`: puts the test package to sleep on a phone connected over adb. The phone model is set in the script.
 
-XF обычно вливает новый Telegram за 2–7 дней. Если ждать не хочется:
+## Contributing
 
-1. Ветка `update/<код Telegram>` от `upstream/canary` в `oviron/NagramXF`, в неё cherry-pick коммитов DrKLO после предыдущей версии + адаптация NagramXF.
-2. PR в Keeperorowner/NagramXF.
-3. Строка `update/<код>` в начале `branches`. Если какой-то из открытых `fix/*` конфликтует с новым Telegram, его адаптированная копия кладётся в `personal/<тема>-<код>` (чтобы не ломать открытый PR против старой `canary`) и подставляется в `branches` до тех пор, пока XF не вольёт новый Telegram.
+Report bugs of Nagram XF itself in [its issues](https://github.com/Keeperorowner/NagramXF/issues), and problems with this build [here](https://github.com/oviron/NagramXF-personal/issues). See also the common [contributing](https://github.com/oviron/.github/blob/main/CONTRIBUTING.md) and [security](https://github.com/oviron/.github/blob/main/SECURITY.md) notes.
 
-Когда XF выпустит своё слияние, сборка увидит, что её код Telegram не меньше кода `update/<код>`, пропустит её и предупредит в логе; после этого нужно убрать `update/<код>`, перебазировать конфликтные `fix/*` PR и вернуть их в `branches` вместо `personal/*`.
+## Related projects
 
-## Подпись
+- [taugram](https://github.com/oviron/taugram): Telegram for macOS with ghost mode, a fork of kidzyaka/taugram
+- [regram](https://github.com/oviron/regram): Telegram for Windows 11 with ghost mode, a fork of Unigram
+- [AyuGramDesktop](https://github.com/oviron/AyuGramDesktop): AyuGram builds on current Telegram Desktop, for Windows and macOS
 
-Ключ и пароль — оригинал в `NagramXF/.meta/dev-signing` на Mac, копия в секретах этого репозитория (с 09.11.2026): `KEYSTORE_B64`, `KEYSTORE_PASS`, `KEY_ALIAS`; api_id и hash — `LOCAL_PROPERTIES` (base64 `NagramXF/.meta/xf-api.properties`). В git не попадают. Тем же ключом подписаны тестовые сборки `.test`.
+## License and credits
 
-## Пуши
-
-Telegram шлёт FCM через проект Firebase, привязанный к api_id клиента. `google-services.json` в коде XF — проект XF, поэтому сборка идёт с api_id и hash официальной сборки XF (секрет `LOCAL_PROPERTIES`, оригинал — `NagramXF/.meta/xf-api.properties`, вынуты из её APK). С api_id по умолчанию (6, официальный Telegram) FCM не доходит совсем, уведомления приходят только пока жив процесс. Сервер смотрит на api_id, с которым входили: после смены api_id нужно выйти и войти заново. Проект Firebase Telegram для своей сборки не годится: его ключ пускает только их пакеты (403).
-
-## Файлы
-
-- `personal.sh`: запустить сборку в Actions сейчас и дождаться результата; на Mac ничего не собирает.
-- `test/`: оверлей для пакета `.test`, его подключает тестовая сборка. Имя «XF Test», оранжевая иконка, без уведомлений, пушей и автозапуска.
-- `test-quiet.sh`: усыпить `.test` на телефоне (force-stop и bucket restricted) после установки и каждой проверки.
-- `branches`: наши ветки, которые XF ещё не влила.
-
-## Obtainium
-
-Запись создаёт `mods.py obtainium nagramxf` из `~/cl/projects/android-mods` (фильтр `^NagramXF-.*\.apk$`, тег сравнивается с versionName как есть). Репозиторий приватный, а GitHub-токен в Obtainium один на все записи: этот репозиторий должен входить в его fine-grained доступ (Contents: read). Без доступа запись показывает «Не удалось найти подходящий выпуск».
+[GPL-3.0](LICENSE), like Nagram XF. The app is the work of [Nagram XF](https://github.com/Keeperorowner/NagramXF), [Nagram X](https://github.com/risin42/NagramX) and the projects they build on.
