@@ -55,7 +55,7 @@ Android does not install an older build over a newer one. To go back, uninstall 
 
 ## How it works
 
-This is not a separate fork. Every change goes to Keeperorowner/NagramXF as a pull request first. While the pull request is open, its branch from `oviron/NagramXF` is listed in `branches` and gets into this build. Once it is merged into `canary`, the line is removed. A few branches stay after their pull request was closed.
+This is not a separate fork. Most changes go to Keeperorowner/NagramXF as a pull request first; `personal/about`, the About screen, is only for this build. While the pull request is open, its branch from `oviron/NagramXF` is listed in `branches` and gets into this build. Once it is merged into `canary`, the line is removed. A few branches stay after their pull request was closed.
 
 GitHub Actions builds it with [`build.yml`](.github/workflows/build.yml), started by hand:
 
